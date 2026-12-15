@@ -3,14 +3,18 @@ import {
   manejadorErroresMiddleware,
   rutaNoEncontradaMiddleware,
 } from './middlewares/error.middleware';
-import { pedidosRutas } from './rutas/pedidos.rutas';
+import { crearPedidosRutas } from './rutas/pedidos.rutas';
+import { servicioPedidosPorDefecto } from './servicios/pedidos.servicio';
+import { ServicioPedidos } from './tipos/pedido.tipos';
 
-export function crearApp(): Express {
+export function crearApp(
+  servicioPedidos: ServicioPedidos = servicioPedidosPorDefecto
+): Express {
   const app = express();
 
   app.use(express.json());
 
-  app.use('/pedidos', pedidosRutas);
+  app.use('/pedidos', crearPedidosRutas(servicioPedidos));
 
   app.use(rutaNoEncontradaMiddleware);
   app.use(manejadorErroresMiddleware);

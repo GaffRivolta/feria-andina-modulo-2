@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.servicioPedidosPorDefecto = void 0;
 exports.crearPedido = crearPedido;
 exports.obtenerPedidoPorId = obtenerPedidoPorId;
 exports.cambiarEstadoPedido = cambiarEstadoPedido;
@@ -22,3 +23,8 @@ async function obtenerPedidoPorId(_id) {
 async function cambiarEstadoPedido(_id, _nuevoEstado) {
     throw new pedido_tipos_1.ErrorApi(501, 'Servicio cambiarEstadoPedido pendiente de implementación');
 }
+exports.servicioPedidosPorDefecto = {
+    crearPedido,
+    obtenerPedidoPorId,
+    cambiarEstadoPedido,
+};

@@ -54,6 +54,12 @@ export interface ErrorRespuesta {
   error: string;
 }
 
+export interface ServicioPedidos {
+  crearPedido(datos: CrearPedidoBody): Promise<PedidoRespuesta>;
+  obtenerPedidoPorId(id: number): Promise<PedidoRespuesta>;
+  cambiarEstadoPedido(id: number, nuevoEstado: EstadoPedido): Promise<PedidoRespuesta>;
+}
+
 /**
  * Error controlado de la API con código HTTP asociado.
  */

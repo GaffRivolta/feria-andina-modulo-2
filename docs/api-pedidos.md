@@ -151,6 +151,35 @@ api/
 
 ### Decisiones Técnicas Asociadas a Node v22.13.0
 
-- **Dependencias mínimas:** solo se utilizan `express` y `pg` en producción, más `typescript` y las definiciones `@types/*` (`@types/express`, `@types/node`, `@types/pg`) en desarrollo.
-- **Aprovechamiento nativo de Node 22:** se evitan dependencias extra como `dotenv` (Node soporta `--env-file=.env`), `nodemon` (`node --watch`) y runners externos para pruebas básicas (`node --test`).
-- **Scripts disponibles en `api/package.json`:** `npm run build` (`tsc`), `npm run lint` (`tsc --noEmit`), `npm run dev` (`node --watch dist/server.js`), `npm start` (`node dist/server.js`) y `npm test` (`node --test`).
+- **Dependencias mínimas:** solo se utilizan `express` y `pg` en producción, más `typescript`, `vitest`, `supertest` y las definiciones `@types/*` (`@types/express`, `@types/node`, `@types/pg`, `@types/supertest`) en desarrollo.
+- **Aprovechamiento nativo de Node 22:** se evitan dependencias extra como `dotenv` (Node soporta `--env-file=.env`) y `nodemon` (`node --watch`).
+- **Scripts disponibles en `api/package.json`:** `npm run build` (`tsc`), `npm run lint` (`tsc --noEmit`), `npm run dev` (`node --watch dist/server.js`), `npm start` (`node dist/server.js`) y `npm test` (`vitest run`).
+
+## Validaciones y Errores (Tests)
+
+La suite de pruebas de contrato se encuentra en `api/src/tests/pedidos.test.ts` (configurada en `api/vitest.config.mts`) y utiliza **Vitest** junto con **Supertest** sobre `crearApp(servicioMock)`.
+
+- **Alcance probado:** valida de extremo a extremo la capa HTTP de Express (`rutas`, `validaciones`, `controladores`, serialización JSON y `middlewares` de error `{ error: string }`), inyectando un mock tipado de `ServicioPedidos` (`vi.fn()`) mientras la capa de servicio en `src/servicios/pedidos.servicio.ts` permanece pendiente de implementación contra PostgreSQL.
+- **Cobertura:** **17/17 tests aprobados** (`npm run build`, `npm run lint` y `npx vitest run --reporter=verbose` sin errores), cubriendo caminos felices y todos los códigos de error del contrato (`400`, `404`, `409` y `500`).
+
+### Resultados de los Tests
+
+| # | Endpoint | Caso probado | Tipo | HTTP | Resultado |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `POST /pedidos` | Crea un pedido válido en estado `recibido` y normaliza textos (`.trim()`) | Camino feliz | `201` | PASS |
+| 2 | `POST /pedidos` | JSON malformado o body no es un objeto plano (`[]`) | Error validación | `400` | PASS |
+| 3 | `POST /pedidos` | Campos obligatorios faltantes/vacíos o `cooperativa_id` inválido | Error validación | `400` | PASS |
+| 4 | `POST /pedidos` | `detalle` vacío, `cantidad <= 0` o decimal, o `producto_id` duplicado | Error validación | `400` | PASS |
+| 5 | `POST /pedidos` | Cooperativa o producto inexistente (vía mock de servicio) | Error dominio | `404` | PASS |
+| 6 | `POST /pedidos` | Cooperativa inactiva, producto inactivo, cooperativa distinta o stock insuficiente (vía mock de servicio) | Error negocio | `409` | PASS |
+| 7 | `POST /pedidos` | Error inesperado en servicio al crear pedido | Error interno | `500` | PASS |
+| 8 | `GET /pedidos/:id` | Devuelve cabecera y detalle histórico del pedido | Camino feliz | `200` | PASS |
+| 9 | `GET /pedidos/:id` | Parámetro `:id` inválido (`abc`, `0`, `-4`, `1.5`) | Error validación | `400` | PASS |
+| 10 | `GET /pedidos/:id` | Pedido inexistente (vía mock de servicio) | Error dominio | `404` | PASS |
+| 11 | `GET /pedidos/:id` | Error inesperado en servicio al consultar | Error interno | `500` | PASS |
+| 12 | `PATCH /pedidos/:id/estado` | Transición secuencial `recibido → preparado` y `preparado → entregado` | Camino feliz | `200` | PASS |
+| 13 | `PATCH /pedidos/:id/estado` | `:id` inválido, falta `estado` o `estado` fuera del flujo (`pendiente`, `cancelado`, `123`) | Error validación | `400` | PASS |
+| 14 | `PATCH /pedidos/:id/estado` | Pedido inexistente (vía mock de servicio) | Error dominio | `404` | PASS |
+| 15 | `PATCH /pedidos/:id/estado` | Transición de estado no permitida (vía mock de servicio) | Error negocio | `409` | PASS |
+| 16 | `PATCH /pedidos/:id/estado` | Error inesperado en servicio al actualizar estado | Error interno | `500` | PASS |
+| 17 | `GET /inexistente` | Ruta no registrada devuelve `{ error: "Ruta no encontrada" }` | Error enrutamiento | `404` | PASS |

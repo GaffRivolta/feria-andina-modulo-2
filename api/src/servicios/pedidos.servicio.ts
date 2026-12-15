@@ -3,6 +3,7 @@ import {
   ErrorApi,
   EstadoPedido,
   PedidoRespuesta,
+  ServicioPedidos,
 } from '../tipos/pedido.tipos';
 
 /**
@@ -28,3 +29,9 @@ export async function cambiarEstadoPedido(
 ): Promise<PedidoRespuesta> {
   throw new ErrorApi(501, 'Servicio cambiarEstadoPedido pendiente de implementación');
 }
+
+export const servicioPedidosPorDefecto: ServicioPedidos = {
+  crearPedido,
+  obtenerPedidoPorId,
+  cambiarEstadoPedido,
+};

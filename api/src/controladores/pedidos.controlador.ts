@@ -1,64 +1,72 @@
 import { NextFunction, Request, Response } from 'express';
-import {
-  cambiarEstadoPedido,
-  crearPedido,
-  obtenerPedidoPorId,
-} from '../servicios/pedidos.servicio';
-import { PedidoRespuesta } from '../tipos/pedido.tipos';
+import { servicioPedidosPorDefecto } from '../servicios/pedidos.servicio';
+import { PedidoRespuesta, ServicioPedidos } from '../tipos/pedido.tipos';
 import {
   validarCambiarEstadoBody,
   validarCrearPedidoBody,
   validarIdPedido,
 } from '../validaciones/pedidos.validacion';
 
-/**
- * POST /pedidos
- */
-export async function crearPedidoControlador(
-  req: Request,
-  res: Response<PedidoRespuesta>,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const datosValidados = validarCrearPedidoBody(req.body);
-    const pedido = await crearPedido(datosValidados);
-    res.status(201).json(pedido);
-  } catch (error) {
-    next(error);
-  }
+export interface PedidosControladores {
+  crearPedidoControlador: (
+    req: Request,
+    res: Response<PedidoRespuesta>,
+    next: NextFunction
+  ) => Promise<void>;
+  obtenerPedidoControlador: (
+    req: Request<{ id: string }>,
+    res: Response<PedidoRespuesta>,
+    next: NextFunction
+  ) => Promise<void>;
+  cambiarEstadoPedidoControlador: (
+    req: Request<{ id: string }>,
+    res: Response<PedidoRespuesta>,
+    next: NextFunction
+  ) => Promise<void>;
 }
 
 /**
- * GET /pedidos/:id
+ * Crea los controladores de pedidos usando el servicio inyectado (o el servicio por defecto).
  */
-export async function obtenerPedidoControlador(
-  req: Request<{ id: string }>,
-  res: Response<PedidoRespuesta>,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const id = validarIdPedido(req.params.id);
-    const pedido = await obtenerPedidoPorId(id);
-    res.status(200).json(pedido);
-  } catch (error) {
-    next(error);
-  }
+export function crearPedidosControladores(
+  servicio: ServicioPedidos = servicioPedidosPorDefecto
+): PedidosControladores {
+  return {
+    async crearPedidoControlador(req, res, next) {
+      try {
+        const datosValidados = validarCrearPedidoBody(req.body);
+        const pedido = await servicio.crearPedido(datosValidados);
+        res.status(201).json(pedido);
+      } catch (error) {
+        next(error);
+      }
+    },
+
+    async obtenerPedidoControlador(req, res, next) {
+      try {
+        const id = validarIdPedido(req.params.id);
+        const pedido = await servicio.obtenerPedidoPorId(id);
+        res.status(200).json(pedido);
+      } catch (error) {
+        next(error);
+      }
+    },
+
+    async cambiarEstadoPedidoControlador(req, res, next) {
+      try {
+        const id = validarIdPedido(req.params.id);
+        const { estado } = validarCambiarEstadoBody(req.body);
+        const pedido = await servicio.cambiarEstadoPedido(id, estado);
+        res.status(200).json(pedido);
+      } catch (error) {
+        next(error);
+      }
+    },
+  };
 }
 
-/**
- * PATCH /pedidos/:id/estado
- */
-export async function cambiarEstadoPedidoControlador(
-  req: Request<{ id: string }>,
-  res: Response<PedidoRespuesta>,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const id = validarIdPedido(req.params.id);
-    const { estado } = validarCambiarEstadoBody(req.body);
-    const pedido = await cambiarEstadoPedido(id, estado);
-    res.status(200).json(pedido);
-  } catch (error) {
-    next(error);
-  }
-}
+export const {
+  crearPedidoControlador,
+  obtenerPedidoControlador,
+  cambiarEstadoPedidoControlador,
+} = crearPedidosControladores();
