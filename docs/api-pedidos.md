@@ -90,3 +90,67 @@ El MVP expone únicamente los endpoints necesarios para crear un pedido, consult
 - **Creación transaccional (`POST /pedidos`):** El pedido nace con `estado: "recibido"`. Dentro de una transacción se verifica que la cooperativa y los productos existan y estén activos, que todos pertenezcan a la misma `cooperativa_id`, que no existan `producto_id` duplicados en `detalle` y que haya stock suficiente para descontarlo antes de calcular `subtotal` y `total` con el `precio_unitario` vigente.
 - **Consulta (`GET /pedidos/:id`):** Retorna la cabecera del pedido junto con su `detalle`, preservando los precios históricos registrados al momento de la creación.
 - **Transición de estados (`PATCH /pedidos/:id/estado`):** Solo admite avanzar paso a paso en el flujo `recibido → preparado → entregado`. Cualquier salto, retroceso, repetición de estado o modificación sobre un pedido en estado `entregado` devuelve `409 Conflict`.
+
+## Estructura en Express
+
+El backend vive íntegramente dentro del directorio `api/` usando **Node.js (`v22.13.0`)**, **Express** y **TypeScript estricto** (sin uso de `any`), organizado en capas simples de navegar y con nombres de dominio en español.
+
+### Árbol de Directorios
+
+```text
+api/
+├── package.json
+├── tsconfig.json
+└── src/
+    ├── app.ts
+    ├── server.ts
+    ├── config/
+    │   └── db.ts
+    ├── middlewares/
+    │   └── error.middleware.ts
+    ├── tipos/
+    │   └── pedido.tipos.ts
+    ├── rutas/
+    │   └── pedidos.rutas.ts
+    ├── controladores/
+    │   └── pedidos.controlador.ts
+    ├── servicios/
+    │   └── pedidos.servicio.ts
+    └── validaciones/
+        └── pedidos.validacion.ts
+```
+
+### Flujo de una Petición y Responsabilidad por Capa
+
+1. **Punto de entrada (`src/server.ts` y `src/app.ts`):**
+   - `server.ts` lee el puerto desde `process.env.PORT` (por defecto `3000`) e inicia el servidor HTTP.
+   - `app.ts` construye la instancia de Express (`crearApp`), habilita el parseo de JSON (`express.json()`), monta el enrutador de pedidos en `/pedidos` y registra al final los middlewares de ruta no encontrada y manejo centralizado de errores.
+   - Separar `crearApp` de `server.ts` permite probar la API sin necesidad de abrir un puerto real en cada test.
+
+2. **Rutas (`src/rutas/pedidos.rutas.ts`):**
+   - Declara únicamente los endpoints del contrato MVP:
+     - `POST /` → creación de pedido.
+     - `GET /:id` → consulta de pedido por ID.
+     - `PATCH /:id/estado` → actualización secuencial del estado (`recibido → preparado → entregado`).
+
+3. **Validaciones (`src/validaciones/pedidos.validacion.ts`):**
+   - Valida parámetros de ruta (`validarIdPedido`) y cuerpos JSON (`validarCrearPedidoBody`, `validarCambiarEstadoBody`) en TypeScript puro, sin dependencias externas de validación.
+   - Si algún campo obligatorio falta, tiene formato incorrecto, el `detalle` está vacío, repite `producto_id` o usa un `estado` inválido, lanza `ErrorApi(400, ...)` de inmediato.
+
+4. **Controladores (`src/controladores/pedidos.controlador.ts`):**
+   - Orquesta cada petición HTTP: invoca las validaciones, llama al servicio correspondiente, responde con el código HTTP definido en el contrato (`201` o `200`) y delega cualquier error al middleware global mediante `next(error)`.
+
+5. **Servicios (`src/servicios/pedidos.servicio.ts`):**
+   - Encapsula la lógica de negocio y la interacción transaccional con PostgreSQL (`crearPedido`, `obtenerPedidoPorId`, `cambiarEstadoPedido`).
+   - Aquí se aplican las reglas de negocio del dominio: verificar que la cooperativa y los productos estén activos, que pertenezcan a una misma cooperativa, descontar stock de forma atómica y respetar el flujo `recibido → preparado → entregado`.
+
+6. **Tipos, Configuración y Errores (`src/tipos/`, `src/config/`, `src/middlewares/`):**
+   - `tipos/pedido.tipos.ts`: define los tipos estrictos del dominio (`EstadoPedido`, `TRANSICIONES_ESTADO_VALIDAS`, DTOs de entrada/salida) y la clase `ErrorApi` para errores HTTP controlados.
+   - `config/db.ts`: exporta el `Pool` de PostgreSQL (`pg`) configurado mediante `process.env.DATABASE_URL`.
+   - `middlewares/error.middleware.ts`: garantiza que todo error (400, 404, 409, 500 o JSON malformado) devuelva el formato uniforme `{ error: string }`.
+
+### Decisiones Técnicas Asociadas a Node v22.13.0
+
+- **Dependencias mínimas:** solo se utilizan `express` y `pg` en producción, más `typescript` y las definiciones `@types/*` (`@types/express`, `@types/node`, `@types/pg`) en desarrollo.
+- **Aprovechamiento nativo de Node 22:** se evitan dependencias extra como `dotenv` (Node soporta `--env-file=.env`), `nodemon` (`node --watch`) y runners externos para pruebas básicas (`node --test`).
+- **Scripts disponibles en `api/package.json`:** `npm run build` (`tsc`), `npm run lint` (`tsc --noEmit`), `npm run dev` (`node --watch dist/server.js`), `npm start` (`node dist/server.js`) y `npm test` (`node --test`).
